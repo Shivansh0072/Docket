@@ -1,61 +1,71 @@
+import calendar
+import os
 import time
 from pathlib import Path
 
 import pandas as pd
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 URL = "https://data.cityofnewyork.us/resource/erm2-nwe9.json"
 COLS = (
     "unique_key,created_date,closed_date,agency,agency_name,complaint_type,"
     "descriptor,status,borough,incident_zip,location_type,latitude,longitude"
 )
+TOKEN = os.getenv("NYC_APP_TOKEN")
 
 
-def download(start, end, max_rows=200_000, page=50_000,
-             out="data/raw/nyc311_2024.parquet"):
-    rows, offset = [], 0
-    where = f"created_date between '{start}T00:00:00' and '{end}T23:59:59'"
+def fetch_month(year, month, max_rows=17_000):
+    last_day = calendar.monthrange(year, month)[1]
+    where = (
+        f"created_date between '{year}-{month:02d}-01T00:00:00' "
+        f"and '{year}-{month:02d}-{last_day}T23:59:59'"
+    )
+    params = {
+        "$select": COLS,
+        "$where": where,
+        "$order": "unique_key",
+        "$limit": max_rows,
+    }
+    headers = {"X-App-Token": TOKEN} if TOKEN else {}
 
-    while offset < max_rows:
-        params = {
-            "$select": COLS,
-            "$where": where,
-            "$order": "unique_key",
-            "$limit": page,
-            "$offset": offset,
-        }
-        r = requests.get(URL, params=params, timeout=120)
-        r.raise_for_status()
-        batch = r.json()
-        if not batch:
-            break
-        rows.extend(batch)
-        offset += page
-        print(f"{len(rows):,} rows downloaded")
-        time.sleep(1)
-
-    df = pd.DataFrame(rows)
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(out, index=False)
-    print(f"Saved {len(df):,} rows to {out}")
-    return df
+    for attempt in range(1, 6):
+        try:
+            r = requests.get(URL, params=params, headers=headers, timeout=300)
+            r.raise_for_status()
+            return pd.DataFrame(r.json())
+        except (requests.exceptions.RequestException, ValueError) as e:
+            wait = 10 * attempt
+            print(f"  Attempt {attempt} failed ({type(e).__name__}). "
+                  f"Retrying in {wait}s...")
+            time.sleep(wait)
+    raise RuntimeError(f"Could not download {year}-{month:02d}")
 
 
-if __name__ == "__main__":
-    import calendar
+def main(year=2024):
+    raw = Path("data/raw")
+    raw.mkdir(parents=True, exist_ok=True)
 
     frames = []
     for month in range(1, 13):
-        last = calendar.monthrange(2024, month)[1]
-        df_m = download(
-            f"2024-{month:02d}-01",
-            f"2024-{month:02d}-{last}",
-            max_rows=17_000,
-            page=17_000,
-            out=f"data/raw/_tmp_{month:02d}.parquet",
-        )
-        frames.append(df_m)
+        part = raw / f"_tmp_{month:02d}.parquet"
+        if part.exists():
+            print(f"Month {month:02d}: already downloaded, skipping")
+            frames.append(pd.read_parquet(part))
+            continue
+        print(f"Month {month:02d}: downloading...")
+        df = fetch_month(year, month)
+        df.to_parquet(part, index=False)
+        print(f"  Saved {len(df):,} rows")
+        frames.append(df)
+        time.sleep(1)
 
     full = pd.concat(frames, ignore_index=True)
-    full.to_parquet("data/raw/nyc311_2024.parquet", index=False)
+    full.to_parquet(raw / f"nyc311_{year}.parquet", index=False)
     print(f"Final dataset: {len(full):,} rows")
+
+
+if __name__ == "__main__":
+    main()
