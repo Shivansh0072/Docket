@@ -16,10 +16,38 @@ attention first?
 | Data pipeline and EDA      | Reproducible download, cleaning, analysis | Planned |
 | Resolution-time prediction | Regression with chronological split       | Planned |
 | Hotspot detection          | DBSCAN clustering on coordinates          | Planned |
-| Complaint classification   | Predict agency or grouped category        | Planned |
+| Complaint classification   | Predict agency or grouped category        | Done    |
 | Prioritization             | Transparent, explainable scoring          | Planned |
 | Duplicate detection        | Location, time and category similarity    | Planned |
 | API and dashboard          | FastAPI backend, React frontend           | Planned |
+
+## Complaint classification
+
+Predicts a grouped category (Housing, Parking, Noise, Sanitation,
+Street and traffic, Other) from information available at creation.
+
+**Why not predict complaint type from the descriptor?** The descriptor
+nearly determines the type: that version scores macro F1 = 1.0 and
+proves nothing. Instead, the model uses only location type, borough,
+hour, weekday and month.
+
+| Model (validation, Oct) | Accuracy | Macro F1 |
+| ----------------------- | -------- | -------- |
+| Majority class          | 0.221    | 0.060    |
+| Logistic Regression     | 0.762    | 0.720    |
+| LightGBM                | 0.772    | 0.736    |
+
+**Test set (Nov-Dec):** accuracy 0.803, macro F1 0.743.
+
+**Ablation:** location_type alone reaches macro F1 0.726; removing it
+drops the score to 0.282. Most of the signal comes from one field.
+
+**Limitations:** "Other" is a mixed group and is predicted poorly
+(recall 0.44). Groups were defined by hand from complaint types.
+The model reflects how location type relates to complaint type,
+not free-text understanding.
+
+![Confusion matrix](reports/figures/classification_confusion.png)
 
 ## Data
 
