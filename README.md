@@ -52,7 +52,7 @@ committed to this repo.
 
 ## Limitations
 
-To be documented alongside results.
+Data is a sample of about 560 requests per day for 2024 (205k rows), not the full dataset.
 
 ## Author
 
