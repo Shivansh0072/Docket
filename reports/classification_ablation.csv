@@ -1,0 +1,4 @@
+features,accuracy,macro_F1
+All features,0.772,0.736
+Without location_type,0.355,0.282
+Only location_type,0.756,0.726

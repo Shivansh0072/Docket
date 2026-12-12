@@ -1,0 +1,4 @@
+model,accuracy,macro_F1
+Majority class (Other),0.221,0.06
+Logistic Regression,0.762,0.72
+LightGBM,0.772,0.736
