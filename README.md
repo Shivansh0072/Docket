@@ -1,99 +1,294 @@
 # Docket
 
-**Predicting resolution times and finding complaint hotspots in NYC 311 data.**
+Machine learning on NYC 311 service requests: predicting how long a complaint
+takes to close, finding where complaints cluster, and classifying them by type.
 
-Docket analyzes NYC 311 service requests to answer practical questions
-a city service team would ask: How long will this complaint take to
-resolve? Where are problems concentrated? Which open issues deserve
-attention first?
+The project is built on real public data, so it deals with sampling, messy
+timestamps, leakage and honest evaluation. Each model is compared against a
+simple baseline, and the limits of every result are stated next to it.
 
-> **Status:** Under active development. Results will be added as each module is completed.
+> Status: in progress. Four of seven parts are complete.
 
-## Modules
+## Contents
 
-| Module                     | Goal                                      | Status  |
-| -------------------------- | ----------------------------------------- | ------- |
-| Data pipeline and EDA      | Reproducible download, cleaning, analysis | Planned |
-| Resolution-time prediction | Regression with chronological split       | Planned |
-| Hotspot detection          | DBSCAN clustering on coordinates          | Planned |
-| Complaint classification   | Predict agency or grouped category        | Done    |
-| Prioritization             | Transparent, explainable scoring          | Planned |
-| Duplicate detection        | Location, time and category similarity    | Planned |
-| API and dashboard          | FastAPI backend, React frontend           | Planned |
+- [Progress](#progress)
+- [Data](#data)
+- [Exploratory analysis](#exploratory-analysis)
+- [Resolution-time prediction](#resolution-time-prediction)
+- [Hotspot detection](#hotspot-detection)
+- [Complaint classification](#complaint-classification)
+- [Remaining work](#remaining-work)
+- [Running the project](#running-the-project)
+- [Repository layout](#repository-layout)
+- [Design decisions](#design-decisions)
+- [Limitations](#limitations)
 
-## Complaint classification
+## Progress
 
-Predicts a grouped category (Housing, Parking, Noise, Sanitation,
-Street and traffic, Other) from information available at creation.
-
-**Why not predict complaint type from the descriptor?** The descriptor
-nearly determines the type: that version scores macro F1 = 1.0 and
-proves nothing. Instead, the model uses only location type, borough,
-hour, weekday and month.
-
-| Model (validation, Oct) | Accuracy | Macro F1 |
-| ----------------------- | -------- | -------- |
-| Majority class          | 0.221    | 0.060    |
-| Logistic Regression     | 0.762    | 0.720    |
-| LightGBM                | 0.772    | 0.736    |
-
-**Test set (Nov-Dec):** accuracy 0.803, macro F1 0.743.
-
-**Ablation:** location_type alone reaches macro F1 0.726; removing it
-drops the score to 0.282. Most of the signal comes from one field.
-
-**Limitations:** "Other" is a mixed group and is predicted poorly
-(recall 0.44). Groups were defined by hand from complaint types.
-The model reflects how location type relates to complaint type,
-not free-text understanding.
-
-![Confusion matrix](reports/figures/classification_confusion.png)
+| Part                       | Goal                                         | Status      |
+| -------------------------- | -------------------------------------------- | ----------- |
+| Data pipeline and EDA      | Reproducible download, cleaning and analysis | Done        |
+| Resolution-time prediction | Regression with a chronological split        | Done        |
+| Hotspot detection          | DBSCAN clustering of complaint coordinates   | Done        |
+| Complaint classification   | Predict a grouped complaint category         | Done        |
+| Prioritization             | Transparent, explainable scoring             | Not started |
+| Duplicate detection        | Location, time and category similarity       | Not started |
+| API and dashboard          | FastAPI backend and React frontend           | Not started |
 
 ## Data
 
-[NYC 311 Service Requests (2020 to Present)](https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2020-to-Present/erm2-nwe9)
-from NYC Open Data. A 2024 sample is used for development. Data is not
-committed to this repo.
+**Source:** [NYC 311 Service Requests, 2020 to present](https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2020-to-Present/erm2-nwe9)
+(NYC Open Data).
 
-## Findings so far
+**Sample used:** 2024, about 560 requests per day, 204,960 rows. The rows are
+spread across every day of the year. My first download took the lowest IDs of
+each month, which only covered the first few days, so I replaced it with
+per-day sampling.
 
-- Illegal Parking and Residential Noise are the most common complaints in the sample.
-- Resolution time is heavily skewed: the median is 7.3 hours, the mean is 323 hours.
-- Agency is a strong signal: NYPD closes in minutes, TLC takes about 1,800 hours (median).
+**Fields used:** complaint type, descriptor, agency, status, borough, ZIP,
+location type, latitude, longitude, created and closed timestamps.
+
+The dataset has no free-text complaint description, only structured fields.
+That limits which tasks are worth modelling, and it is why the classification
+task below is framed the way it is.
+
+**Cleaning** (`src/data/clean.py`):
+
+- Dates and coordinates converted from text to proper types.
+- Duplicate IDs removed (none found).
+- 66 rows had a closing time earlier than the creation time. Their durations
+  are set to missing rather than dropping the rows.
+- No coordinates fell outside the NYC bounding box.
+- Missing descriptor, location type and ZIP are filled with "Unknown".
+- Hour, weekday and month are derived from the creation time.
+- 201,085 rows are usable for resolution-time training (closed, valid duration).
+
+Raw and processed data are not committed. `src/data/download.py` rebuilds them.
+
+## Exploratory analysis
+
+Notebook: `notebooks/01_eda.ipynb`
+
+- The most frequent complaints are Illegal Parking (29,445 rows) and
+  Residential Noise (23,017). The distribution is very uneven, so classification
+  is scored with macro F1 instead of accuracy.
+- About 99% of complaints are closed, so there is plenty of data to learn
+  resolution time from.
+- Resolution time is heavily skewed: median 7.3 hours, mean 322.7 hours,
+  75th percentile 84.3 hours, maximum over 24,000 hours.
+- Agency is a strong signal. NYPD and DHS close complaints within hours, while
+  the median for TLC is about 1,800 hours.
+- The log-scale distribution has two humps: quick closures (minutes to hours)
+  and slower ones (days). Two different kinds of complaint are mixed together.
 
 ![Top complaint types](reports/figures/top_complaint_types.png)
-![Resolution by agency](reports/figures/resolution_by_agency.png)
-![Resolution distribution](reports/figures/resolution_distribution.png)
+![Median resolution time by agency](reports/figures/resolution_by_agency.png)
+![Resolution time distribution (log scale)](reports/figures/resolution_distribution.png)
 
-![Interactive hotspot map (screenshot)](reports/figures/hotspots_map.png)
+## Resolution-time prediction
 
-## Getting started
+Notebook: `notebooks/02_resolution.ipynb`
 
-    git clone https://github.com/Shivansh0072/Docket.git
-    cd Docket
-    python -m venv .venv && source .venv/bin/activate
-    pip install -r requirements.txt
-    python src/data/download.py
+**Goal:** estimate how many hours a complaint will take to close.
 
-## Project structure
+**Approach**
 
-    data/         raw and processed data (not committed)
-    notebooks/    EDA and experiments
-    src/          data pipeline and model code
-    api/          FastAPI backend (later)
-    reports/      figures and evaluation results
+- Target: log(1 + hours), because of the skew.
+- Inputs: only what is known at creation (agency, complaint type, descriptor,
+  location type, borough, hour, weekday, month). Closing date and status are
+  never used.
+- Split by time: train January to September, validate October, test November
+  and December.
+- Baseline: the median resolution time for the complaint type.
+- Models compared: Ridge regression, Random Forest, LightGBM.
 
-## Design notes
+**Validation results (October)**
 
-- Only information available at complaint creation is used as model
-  input, to avoid data leakage.
-- Models are evaluated on a chronological split, not a random one.
-- Open complaints are excluded from resolution-time training.
+| Model                    | MAE (hours) | Median AE (hours) | R² (log) |
+| ------------------------ | ----------- | ----------------- | -------- |
+| Baseline: median by type | 192.9       | 4.11              | 0.718    |
+| Ridge                    | 189.5       | 4.09              | 0.767    |
+| Random Forest            | 165.1       | 4.18              | 0.763    |
+| LightGBM                 | 162.1       | 3.61              | 0.777    |
+
+**Test results (November to December, used once)**
+
+| Model                    | MAE (hours) | Median AE (hours) | R² (log) |
+| ------------------------ | ----------- | ----------------- | -------- |
+| Baseline: median by type | 250.4       | 8.74              | 0.645    |
+| LightGBM                 | 230.8       | 8.05              | 0.708    |
+
+**Takeaways**
+
+- LightGBM beats a strong baseline on months it never saw, by about 8% on MAE
+  and median error.
+- Complaint type accounts for about 86% of feature importance and the
+  descriptor for about 9%. Borough, hour and weekday contribute almost nothing.
+- Error is higher on the test months than on October, which suggests the data
+  drifts over time.
+
+**Limitations**
+
+- No complaint text, and no information about staffing or backlog.
+- A small number of complaints that take months dominate the MAE, so the
+  median error is reported alongside it.
+
+![Feature importance](reports/figures/resolution_feature_importance.png)
+![Predicted vs actual on the test set](reports/figures/resolution_pred_vs_actual.png)
+
+## Hotspot detection
+
+Notebook: `notebooks/03_hotspots.ipynb`
+
+**Goal:** find places where one kind of complaint is concentrated.
+
+**Approach**
+
+- DBSCAN with haversine distance on Illegal Parking coordinates.
+- Radius and minimum cluster size were chosen from a grid of settings,
+  judged by noise share, cluster count and the size of the largest cluster.
+
+**Parameter comparison**
+
+| Radius | Min points | Clusters | Noise | Largest cluster |
+| ------ | ---------- | -------- | ----- | --------------- |
+| 100 m  | 25         | 75       | 85%   | 340             |
+| 150 m  | 15         | 294      | 57%   | 887             |
+| 150 m  | 25         | 122      | 74%   | 519             |
+| 250 m  | 25         | 166      | 41%   | 1,918           |
+| 400 m  | 10         | 69       | 3%    | 16,838          |
+
+I used 150 m with at least 25 points. A stricter run (150 m, 40 points) gives
+44 clusters and 85% noise, which is useful for showing only the top hotspots.
+
+**Stability check:** clustering January to June and July to December
+separately gave 45 and 30 hotspots. About 51% of the first-half hotspots have
+a second-half hotspot within 300 m.
+
+**Takeaways**
+
+- At 400 m nearly all points merge into one cluster, so large radii say little.
+- About half of the hotspots persist across the year. The rest may be
+  genuine changes or an effect of halving the data.
+- Settings depend on data density. Rodent complaints (about 2,400 rows) are too
+  sparse in this sample to form clusters at 150 m.
+
+**Limitations**
+
+- Because the data is a sample, absolute counts per hotspot are lower than in
+  the full dataset.
+- Results are sensitive to radius and density settings.
+
+![DBSCAN hotspots, Illegal Parking](reports/figures/hotspots_static.png)
+![Interactive map (screenshot)](reports/figures/hotspots_map.png)
+
+## Complaint classification
+
+Notebook: `notebooks/04_classification.ipynb`
+
+**Goal:** predict a grouped category (Housing, Parking, Noise, Sanitation,
+Street and traffic, Other). I defined the groups by hand from complaint types.
+
+**Why not predict the complaint type from the descriptor?** The descriptor
+almost determines the type. That version scores a macro F1 of 1.0 and shows
+nothing, so I kept it only as a sanity check. The real model uses location
+type, borough, hour, weekday and month.
+
+**Validation results (October)**
+
+| Model               | Accuracy | Macro F1 |
+| ------------------- | -------- | -------- |
+| Majority class      | 0.221    | 0.060    |
+| Logistic Regression | 0.762    | 0.720    |
+| LightGBM            | 0.772    | 0.736    |
+
+**Test results (November to December):** accuracy 0.803, macro F1 0.743.
+
+| Group              | Precision | Recall | F1    |
+| ------------------ | --------- | ------ | ----- |
+| Housing            | 0.949     | 0.980  | 0.964 |
+| Parking            | 0.825     | 0.892  | 0.857 |
+| Noise              | 0.837     | 0.842  | 0.839 |
+| Sanitation         | 0.557     | 0.815  | 0.662 |
+| Other              | 0.857     | 0.441  | 0.582 |
+| Street and traffic | 0.424     | 0.809  | 0.556 |
+
+**Feature ablation (validation)**
+
+| Features              | Accuracy | Macro F1 |
+| --------------------- | -------- | -------- |
+| All features          | 0.772    | 0.736    |
+| Without location type | 0.355    | 0.282    |
+| Location type only    | 0.756    | 0.726    |
+
+**Takeaways**
+
+- Almost all of the signal comes from location type. Without it, the model
+  barely beats guessing.
+- The model mostly learns how "where the problem is" relates to "what kind of
+  problem it is". It is not finding hidden patterns in time or borough.
+- Test performance is slightly higher than validation, so there is no sign of
+  overfitting.
+
+**Limitations**
+
+- "Other" is a mixture of unrelated types. Only 44% of it is recovered, and 26%
+  is mistaken for Street and traffic.
+- Street and traffic has low precision (0.42), partly because class weights
+  push the model toward small groups.
+- The grouping was chosen by me, so scores depend on those choices.
+
+![Confusion matrix](reports/figures/classification_confusion.png)
+
+## Remaining work
+
+- **Prioritization:** a weighted score from expected resolution time, complaint
+  age, recurrence and category, with a sensitivity test on the weights.
+- **Duplicate detection:** candidate duplicates from location, time and
+  category similarity, checked against a small manually labelled set.
+- **API and dashboard:** FastAPI backend serving the models, React frontend.
+
+## Running the project
+
+```bash
+git clone https://github.com/Shivansh0072/Docket.git
+cd Docket
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python src/data/download.py
+python src/data/clean.py
+```
+
+The download script can use a free NYC Open Data app token. Save it in a `.env`
+file as `NYC_APP_TOKEN=your_token`. It works without one, but requests are
+slower and time out more often. After that, run the notebooks in `notebooks/`
+in numerical order.
+
+## Repository layout
+
+```
+data/          raw and processed data (not committed)
+notebooks/     EDA, resolution model, hotspots, classification
+src/data/      download and cleaning scripts
+reports/       figures and result tables
+docs/          original project requirements
+```
+
+## Design decisions
+
+- Models only use information available when a complaint is created.
+- Evaluation uses a chronological split, not a random one.
+- Complaints without a valid closing time are excluded from resolution training.
+- Every model is compared against a simple baseline.
+- Test sets are used once, after model choices are made on validation data.
 
 ## Limitations
 
-Data is a sample of about 560 requests per day for 2024 (205k rows), not the full dataset.
+- The data is a 2024 sample of about 560 requests per day, not the full dataset.
+- There is no complaint text, so models depend on structured fields.
+- Results describe NYC in 2024 and may not carry over to other years or cities.
 
 ## Author
 
-Shivansh Sharma, [LinkedIn](https://linkedin.com/in/your-profile)
+Shivansh Sharma
