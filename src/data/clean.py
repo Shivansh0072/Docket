@@ -57,7 +57,7 @@ def clean(df):
 
     # 8. Time features known when the complaint is created (no leakage)
     df["created_hour"] = df["created_date"].dt.hour
-    df["created_dow"] = df["created_date"].dt.dayofweek
+    df["created_dow"] = df["created_date"].dt.day_of_week
     df["created_month"] = df["created_date"].dt.month
 
     # 9. Flag rows that can be used for resolution-time training
