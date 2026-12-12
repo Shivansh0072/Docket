@@ -7,6 +7,7 @@ async-lru==2.5.0
 attrs==26.1.0
 babel==2.19.0
 beautifulsoup4==4.15.0
+branca==0.8.2
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
@@ -19,6 +20,7 @@ debugpy==1.8.22
 defusedxml==0.7.1
 executing==2.3.0
 fastjsonschema==2.22.3
+folium==1.0.0
 fonttools==4.69.1
 fqdn==1.6.0
 h11==0.16.0
@@ -113,3 +115,4 @@ wcwidth==0.9.6
 webcolors==25.10.0
 websocket-client==1.9.2
 widgetsnbextension==4.0.16
+xyzservices==2026.9.1
