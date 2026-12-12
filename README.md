@@ -37,6 +37,8 @@ committed to this repo.
 ![Resolution by agency](reports/figures/resolution_by_agency.png)
 ![Resolution distribution](reports/figures/resolution_distribution.png)
 
+![Interactive hotspot map (screenshot)](reports/figures/hotspots_map.png)
+
 ## Getting started
 
     git clone https://github.com/Shivansh0072/Docket.git
