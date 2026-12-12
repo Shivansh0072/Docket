@@ -27,6 +27,16 @@ attention first?
 from NYC Open Data. A 2024 sample is used for development. Data is not
 committed to this repo.
 
+## Findings so far
+
+- Illegal Parking and Residential Noise are the most common complaints in the sample.
+- Resolution time is heavily skewed: the median is 7.3 hours, the mean is 323 hours.
+- Agency is a strong signal: NYPD closes in minutes, TLC takes about 1,800 hours (median).
+
+![Top complaint types](reports/figures/top_complaint_types.png)
+![Resolution by agency](reports/figures/resolution_by_agency.png)
+![Resolution distribution](reports/figures/resolution_distribution.png)
+
 ## Getting started
 
     git clone https://github.com/Shivansh0072/Docket.git
