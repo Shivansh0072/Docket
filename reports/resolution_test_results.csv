@@ -1,0 +1,3 @@
+model,MAE_hours,MedianAE_hours,RMSE_log,R2_log
+Baseline: median by type,250.354,8.742,1.336,0.645
+LightGBM,230.801,8.05,1.212,0.708
