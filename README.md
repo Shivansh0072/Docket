@@ -1,27 +1,45 @@
 # Docket
 
 Machine learning on NYC 311 service requests: predicting how long a complaint
-takes to close, finding where complaints cluster, and classifying them by type.
+takes to close, finding where complaints cluster, classifying them by type,
+ranking open complaints and flagging likely duplicate reports.
 
-The project is built on real public data, so it deals with sampling, messy
-timestamps, leakage and honest evaluation. Each model is compared against a
-simple baseline, and the limits of every result are stated next to it.
+The project uses real public data, so it deals with sampling, messy timestamps,
+leakage and honest evaluation. Every model is compared against a simple
+baseline, and the limits of each result are stated next to it.
 
-> Status: in progress. Four of seven parts are complete.
+> **Status:** six of seven parts are complete. The API and dashboard are next.
+
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Contents
 
+- [Key results](#key-results)
 - [Progress](#progress)
 - [Data](#data)
 - [Exploratory analysis](#exploratory-analysis)
 - [Resolution-time prediction](#resolution-time-prediction)
 - [Hotspot detection](#hotspot-detection)
 - [Complaint classification](#complaint-classification)
+- [Prioritization](#prioritization)
+- [Duplicate detection](#duplicate-detection)
 - [Remaining work](#remaining-work)
+- [Tech stack](#tech-stack)
 - [Running the project](#running-the-project)
 - [Repository layout](#repository-layout)
 - [Design decisions](#design-decisions)
 - [Limitations](#limitations)
+
+## Key results
+
+| Module                     | Method                                  | Result                                                 |
+| -------------------------- | --------------------------------------- | ------------------------------------------------------ |
+| Resolution-time prediction | LightGBM on log(1 + hours)              | 8% lower MAE than the baseline on unseen months        |
+| Hotspot detection          | DBSCAN (haversine), 150 m, 25 points    | 122 clusters; about 51% persist across half-years      |
+| Complaint classification   | LightGBM, grouped categories            | Macro F1 0.743 on the test months                      |
+| Prioritization             | Weighted score with explanations        | Top 100 keeps 96% of members under ±20% weight changes |
+| Duplicate detection        | Distance, time and attribute similarity | About 0.92 precision at a 0.85 cutoff (rule-labelled)  |
 
 ## Progress
 
@@ -33,7 +51,7 @@ simple baseline, and the limits of every result are stated next to it.
 | Complaint classification   | Predict a grouped complaint category         | Done        |
 | Prioritization             | Transparent, explainable scoring             | Done        |
 | Duplicate detection        | Location, time and category similarity       | Done        |
-| API and dashboard          | FastAPI backend and React frontend           | Not started |
+| API and dashboard          | FastAPI backend and frontend                 | Not started |
 
 ## Data
 
@@ -52,7 +70,7 @@ The dataset has no free-text complaint description, only structured fields.
 That limits which tasks are worth modelling, and it is why the classification
 task below is framed the way it is.
 
-**Cleaning** (`src/data/clean.py`):
+**Cleaning** (`src/data/clean.py`)
 
 - Dates and coordinates converted from text to proper types.
 - Duplicate IDs removed (none found).
@@ -251,8 +269,8 @@ Notebook: `notebooks/05_prioritization.ipynb`
 - Pool: the 2,222 complaints in the sample that are not closed. "Today" is
   set to 2024-12-31, the end of the sample.
 - Score (0 to 100) = weighted sum of four factors, each scaled to 0-1 (capped at
-  the 99th percentile): expected resolution time (from the Module 2 model),
-  age, recurrence, and category impact.
+  the 99th percentile): expected resolution time (from the resolution-time
+  model), age, recurrence, and category impact.
 - Recurrence: same-type complaints within 500 m in the previous 60 days,
   excluding the same day.
 - Weights: duration 0.10, age 0.30, recurrence 0.30, impact 0.30.
@@ -314,8 +332,7 @@ location type.
 | 0.85 to 1.0 | 382,477       | 25       | 0.92            |
 
 A cutoff of 0.85 gives about 0.92 precision (25 pairs, so the real value
-could be roughly 0.75 to 0.98). The labelling rule uses the same features as
-the score, so this shows agreement with the rule, not with real duplicates.
+could be roughly 0.75 to 0.98).
 
 **Findings**
 
@@ -326,7 +343,8 @@ the score, so this shows agreement with the rule, not with real duplicates.
 
 **Limitations**
 
-- Labels come from a rule, not from checking the actual complaints.
+- The labelling rule uses the same features as the score, so the precision
+  shows agreement with the rule, not with real duplicates.
 - Recall is not measured, because pairs outside the candidate rules were
   never reviewed.
 - Same-building noise complaints cannot be separated from true repeats.
@@ -337,7 +355,22 @@ the score, so this shows agreement with the rule, not with real duplicates.
 
 ## Remaining work
 
-- **API and dashboard:** FastAPI backend serving the models, React frontend.
+- **API:** FastAPI backend serving the resolution-time model, the classifier
+  and the priority list.
+- **Dashboard:** a frontend showing the hotspot map, predictions and ranked
+  complaints.
+- **Tests and deployment:** unit tests for the data pipeline, and a hosted demo.
+
+## Tech stack
+
+| Area          | Tools                                |
+| ------------- | ------------------------------------ |
+| Language      | Python 3.11                          |
+| Data          | pandas, NumPy, PyArrow (Parquet)     |
+| Modelling     | scikit-learn, LightGBM               |
+| Geospatial    | DBSCAN, BallTree (haversine), folium |
+| Visualisation | matplotlib, seaborn                  |
+| Planned       | FastAPI, React or Streamlit          |
 
 ## Running the project
 
@@ -360,7 +393,8 @@ in numerical order.
 
 ```
 data/          raw and processed data (not committed)
-notebooks/     EDA, resolution model, hotspots, classification
+notebooks/     01_eda, 02_resolution, 03_hotspots,
+               04_classification, 05_prioritization, 06_duplicates
 src/data/      download and cleaning scripts
 reports/       figures and result tables
 docs/          original project requirements
@@ -373,12 +407,20 @@ docs/          original project requirements
 - Complaints without a valid closing time are excluded from resolution training.
 - Every model is compared against a simple baseline.
 - Test sets are used once, after model choices are made on validation data.
+- Scores that depend on assumptions (weights, impact values) are labelled as
+  assumptions and tested for sensitivity.
 
 ## Limitations
 
 - The data is a 2024 sample of about 560 requests per day, not the full dataset.
 - There is no complaint text, so models depend on structured fields.
 - Results describe NYC in 2024 and may not carry over to other years or cities.
+- Several evaluations rest on assumptions I made (groupings, weights, duplicate
+  labels), which are stated in each section.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Author
 
