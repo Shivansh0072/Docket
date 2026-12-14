@@ -41,8 +41,10 @@ def build_frame(bundle, c: Complaint) -> pd.DataFrame:
     }
     df = pd.DataFrame([row])
     for col, cats in bundle["cats"].items():
+        value = df[col].iloc[0]
         # values never seen in training become missing, not an error
-        df[col] = pd.Categorical(df[col], categories=cats)
+        df[col] = pd.Categorical([value if value in cats else None],
+                                 categories=cats)
     return df[bundle["features"]]
 
 
