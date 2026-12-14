@@ -15,8 +15,12 @@ app = FastAPI(
     version="0.1.0",
 )
 
-resolution = joblib.load(ROOT / "models" / "resolution_bundle.joblib")
-classifier = joblib.load(ROOT / "models" / "classifier_bundle.joblib")
+MODEL_DIR = ROOT / "models"
+if not (MODEL_DIR / "resolution_bundle.joblib").exists():
+    MODEL_DIR = ROOT / "deploy"
+
+resolution = joblib.load(MODEL_DIR / "resolution_bundle.joblib")
+classifier = joblib.load(MODEL_DIR / "classifier_bundle.joblib")
 
 
 class Complaint(BaseModel):

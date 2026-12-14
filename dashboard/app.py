@@ -15,10 +15,16 @@ st.set_page_config(page_title="Docket", layout="wide")
 st.title("Docket")
 st.caption("NYC 311 service requests, 2024 sample (about 560 requests per day).")
 
+# Local runs use data/processed. On the hosted app that folder does not exist,
+# so the committed copy in deploy/ is used instead.
+DATA_PATH = ROOT / "data" / "processed" / "clean.parquet"
+if not DATA_PATH.exists():
+    DATA_PATH = ROOT / "deploy" / "clean.parquet"
+
 
 @st.cache_data
 def load_data():
-    return pd.read_parquet(ROOT / "data" / "processed" / "clean.parquet")
+    return pd.read_parquet(DATA_PATH)
 
 
 df = load_data()
