@@ -8,7 +8,8 @@ The project uses real public data, so it deals with sampling, messy timestamps,
 leakage and honest evaluation. Every model is compared against a simple
 baseline, and the limits of each result are stated next to it.
 
-> **Status:** six of seven parts are complete. The API and dashboard are next.
+> **Status:** all modelling work, the API and the dashboard are complete.
+> Remaining: deployment, an architecture diagram and a demo video.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -24,6 +25,8 @@ baseline, and the limits of each result are stated next to it.
 - [Complaint classification](#complaint-classification)
 - [Prioritization](#prioritization)
 - [Duplicate detection](#duplicate-detection)
+- [API](#api)
+- [Dashboard](#dashboard)
 - [Remaining work](#remaining-work)
 - [Tech stack](#tech-stack)
 - [Running the project](#running-the-project)
@@ -40,18 +43,20 @@ baseline, and the limits of each result are stated next to it.
 | Complaint classification   | LightGBM, grouped categories            | Macro F1 0.743 on the test months                      |
 | Prioritization             | Weighted score with explanations        | Top 100 keeps 96% of members under ±20% weight changes |
 | Duplicate detection        | Distance, time and attribute similarity | About 0.92 precision at a 0.85 cutoff (rule-labelled)  |
+| API and dashboard          | FastAPI, Streamlit, pytest              | 4 endpoints, 6 passing tests, 4-tab dashboard          |
 
 ## Progress
 
-| Part                       | Goal                                         | Status      |
-| -------------------------- | -------------------------------------------- | ----------- |
-| Data pipeline and EDA      | Reproducible download, cleaning and analysis | Done        |
-| Resolution-time prediction | Regression with a chronological split        | Done        |
-| Hotspot detection          | DBSCAN clustering of complaint coordinates   | Done        |
-| Complaint classification   | Predict a grouped complaint category         | Done        |
-| Prioritization             | Transparent, explainable scoring             | Done        |
-| Duplicate detection        | Location, time and category similarity       | Done        |
-| API and dashboard          | FastAPI backend and frontend                 | Not started |
+| Part                       | Goal                                         | Status |
+| -------------------------- | -------------------------------------------- | ------ |
+| Data pipeline and EDA      | Reproducible download, cleaning and analysis | Done   |
+| Resolution-time prediction | Regression with a chronological split        | Done   |
+| Hotspot detection          | DBSCAN clustering of complaint coordinates   | Done   |
+| Complaint classification   | Predict a grouped complaint category         | Done   |
+| Prioritization             | Transparent, explainable scoring             | Done   |
+| Duplicate detection        | Location, time and category similarity       | Done   |
+| API                        | FastAPI service serving the models           | Done   |
+| Dashboard                  | Streamlit app with map, predictor, rankings  | Done   |
 
 ## Data
 
@@ -299,7 +304,8 @@ Notebook: `notebooks/05_prioritization.ipynb`
   predictor.
 - With about 560 requests per day, recurrence is low for most complaints.
 - Repeat reports of one event still raise recurrence for some types
-  (helicopter noise). Duplicate detection is the planned fix.
+  (helicopter noise). The duplicate detection module flags such repeats, but
+  its output is not yet fed back into the score.
 
 ![Top 10 open complaints](reports/figures/prioritization_top10.png)
 
@@ -338,8 +344,6 @@ could be roughly 0.75 to 0.98).
 
 - 468,583 candidate pairs, 94% of them Noise - Residential. Many flats in
   a building share one coordinate, so every pair inside a building matches.
-- Flagged pairs form [n_groups] incident groups containing
-  [n_complaints] complaints.
 
 **Limitations**
 
@@ -353,13 +357,66 @@ could be roughly 0.75 to 0.98).
 
 ![Score distribution](reports/figures/duplicates_score_hist.png)
 
+## API
+
+Code: `api/main.py`. Tests: `tests/test_api.py`.
+
+A FastAPI service that serves the trained models and the priority list.
+
+| Endpoint                   | Purpose                                             |
+| -------------------------- | --------------------------------------------------- |
+| `GET /health`              | Check that the service is running                   |
+| `POST /predict/resolution` | Expected hours to close for a new complaint         |
+| `POST /predict/category`   | Predicted group with class probabilities            |
+| `GET /priority/top`        | Top-ranked open complaints, optional borough filter |
+
+- Inputs are validated, and a missing field returns a 422 error.
+- Values not seen in training are listed in an `unseen_values` field instead
+  of causing an error.
+- Each response carries a short note on the model's limits.
+
+Model files are created by the notebooks and are not committed, so run
+`02_resolution.ipynb` and `04_classification.ipynb` first. Then:
+
+```bash
+uvicorn api.main:app --reload
+python -m pytest tests -v
+```
+
+Interactive docs are at `http://127.0.0.1:8000/docs`.
+
+![API docs](reports/figures/api_docs.png)
+![Category prediction response](reports/figures/api_response.png)
+
+## Dashboard
+
+Code: `dashboard/app.py`
+
+A Streamlit app with four tabs:
+
+- **Overview:** complaint counts, median resolution time, most common types
+  and resolution time by agency.
+- **Hotspots:** DBSCAN on any of the 15 most common complaint types, with
+  sliders for radius and minimum size.
+- **Predictor:** expected time to close and group probabilities for a new
+  complaint.
+- **Priority list:** ranked open complaints and the points each factor added.
+
+```bash
+streamlit run dashboard/app.py
+```
+
+It uses the same model files as the API, so the notebooks must be run first.
+
+![Hotspots tab](reports/figures/dashboard_hotspots.png)
+![Predictor tab](reports/figures/dashboard_predictor.png)
+
 ## Remaining work
 
-- **API:** FastAPI backend serving the resolution-time model, the classifier
-  and the priority list.
-- **Dashboard:** a frontend showing the hotspot map, predictions and ranked
-  complaints.
-- **Tests and deployment:** unit tests for the data pipeline, and a hosted demo.
+- Deploy the dashboard to a public host.
+- Add an architecture diagram.
+- Record a short demo video.
+- Add unit tests for the data pipeline (the API already has tests).
 
 ## Tech stack
 
@@ -370,7 +427,7 @@ could be roughly 0.75 to 0.98).
 | Modelling     | scikit-learn, LightGBM               |
 | Geospatial    | DBSCAN, BallTree (haversine), folium |
 | Visualisation | matplotlib, seaborn                  |
-| Planned       | FastAPI, React or Streamlit          |
+| API and app   | FastAPI, Streamlit, pytest           |
 
 ## Running the project
 
@@ -386,8 +443,16 @@ python src/data/clean.py
 
 The download script can use a free NYC Open Data app token. Save it in a `.env`
 file as `NYC_APP_TOKEN=your_token`. It works without one, but requests are
-slower and time out more often. After that, run the notebooks in `notebooks/`
-in numerical order.
+slower and time out more often.
+
+Then run the notebooks in `notebooks/` in numerical order. They create the
+model files in `models/` that the API and dashboard need. After that:
+
+```bash
+uvicorn api.main:app --reload        # API
+streamlit run dashboard/app.py       # dashboard
+python -m pytest tests -v            # tests
+```
 
 ## Repository layout
 
@@ -396,6 +461,9 @@ data/          raw and processed data (not committed)
 notebooks/     01_eda, 02_resolution, 03_hotspots,
                04_classification, 05_prioritization, 06_duplicates
 src/data/      download and cleaning scripts
+api/           FastAPI service
+dashboard/     Streamlit app
+tests/         API tests
 reports/       figures and result tables
 docs/          original project requirements
 ```
