@@ -13,7 +13,6 @@ baseline, and the limits of each result are stated next to it.
 > **Live demo:** https://docket-311.streamlit.app
 > (the free host puts the app to sleep after inactivity, so the first load can
 > take up to a minute)
-> Remaining: deployment, an architecture diagram and a demo video.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
