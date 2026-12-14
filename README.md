@@ -17,6 +17,7 @@ baseline, and the limits of each result are stated next to it.
 ## Contents
 
 - [Key results](#key-results)
+- [Architecture](#architecture)
 - [Progress](#progress)
 - [Data](#data)
 - [Exploratory analysis](#exploratory-analysis)
@@ -44,6 +45,27 @@ baseline, and the limits of each result are stated next to it.
 | Prioritization             | Weighted score with explanations        | Top 100 keeps 96% of members under ±20% weight changes |
 | Duplicate detection        | Distance, time and attribute similarity | About 0.92 precision at a 0.85 cutoff (rule-labelled)  |
 | API and dashboard          | FastAPI, Streamlit, pytest              | 4 endpoints, 6 passing tests, 4-tab dashboard          |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[NYC Open Data API] -->|download.py| B[Raw sample<br/>Parquet]
+    B -->|clean.py| C[Clean data<br/>Parquet]
+    C --> D[Notebooks 01-06<br/>EDA and experiments]
+    D --> E[Model files<br/>resolution and classifier]
+    D --> F[Result files<br/>top100_priority.csv]
+    E --> G[FastAPI service]
+    F --> G
+    E --> H[Streamlit dashboard]
+    F --> H
+    C --> H
+    G --> I[Swagger docs<br/>and tests]
+```
+
+Data flows from the public API through cleaning into the notebooks. The
+notebooks save the trained models and result tables, which the API and the
+dashboard both read.
 
 ## Progress
 
