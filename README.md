@@ -240,6 +240,51 @@ type, borough, hour, weekday and month.
 
 ![Confusion matrix](reports/figures/classification_confusion.png)
 
+## Prioritization
+
+Notebook: `notebooks/05_prioritization.ipynb`
+
+**Goal:** rank open complaints and show why each one ranked where it did.
+
+**Approach**
+
+- Pool: the 2,222 complaints in the sample that are not closed. "Today" is
+  set to 2024-12-31, the end of the sample.
+- Score (0 to 100) = weighted sum of four factors, each scaled to 0-1 (capped at
+  the 99th percentile): expected resolution time (from the Module 2 model),
+  age, recurrence, and category impact.
+- Recurrence: same-type complaints within 500 m in the previous 60 days,
+  excluding the same day.
+- Weights: duration 0.10, age 0.30, recurrence 0.30, impact 0.30.
+- Impact values per complaint type are my own judgement, not learned from data.
+- Each row carries the points contributed by every factor.
+
+**Changes made after inspecting early results**
+
+- Expected duration at equal weight ranked tree requests and food vendor
+  complaints first, simply because they are slow by nature. I cut its weight
+  to 0.10.
+- Counting same-day neighbours let one incident reported many times inflate
+  recurrence. They are now excluded.
+
+**Sensitivity**
+
+- Random ±20% weight changes: the top 100 keeps 96% of its members on
+  average (minimum 81%).
+- Large changes to a single factor alter the list more (top-100 overlap of
+  0.55 to 0.74 for age, recurrence and impact).
+
+**Limitations**
+
+- Weights and impact values are assumptions. There are no labels saying which
+  complaints were truly urgent, so the score is a decision aid, not a validated
+  predictor.
+- With about 560 requests per day, recurrence is low for most complaints.
+- Repeat reports of one event still raise recurrence for some types
+  (helicopter noise). Duplicate detection is the planned fix.
+
+![Top 10 open complaints](reports/figures/prioritization_top10.png)
+
 ## Remaining work
 
 - **Prioritization:** a weighted score from expected resolution time, complaint
