@@ -31,7 +31,7 @@ simple baseline, and the limits of every result are stated next to it.
 | Resolution-time prediction | Regression with a chronological split        | Done        |
 | Hotspot detection          | DBSCAN clustering of complaint coordinates   | Done        |
 | Complaint classification   | Predict a grouped complaint category         | Done        |
-| Prioritization             | Transparent, explainable scoring             | Not started |
+| Prioritization             | Transparent, explainable scoring             | Done        |
 | Duplicate detection        | Location, time and category similarity       | Not started |
 | API and dashboard          | FastAPI backend and React frontend           | Not started |
 
@@ -287,8 +287,6 @@ Notebook: `notebooks/05_prioritization.ipynb`
 
 ## Remaining work
 
-- **Prioritization:** a weighted score from expected resolution time, complaint
-  age, recurrence and category, with a sensitivity test on the weights.
 - **Duplicate detection:** candidate duplicates from location, time and
   category similarity, checked against a small manually labelled set.
 - **API and dashboard:** FastAPI backend serving the models, React frontend.
