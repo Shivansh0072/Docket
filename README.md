@@ -32,7 +32,7 @@ simple baseline, and the limits of every result are stated next to it.
 | Hotspot detection          | DBSCAN clustering of complaint coordinates   | Done        |
 | Complaint classification   | Predict a grouped complaint category         | Done        |
 | Prioritization             | Transparent, explainable scoring             | Done        |
-| Duplicate detection        | Location, time and category similarity       | Not started |
+| Duplicate detection        | Location, time and category similarity       | Done        |
 | API and dashboard          | FastAPI backend and React frontend           | Not started |
 
 ## Data
@@ -285,10 +285,58 @@ Notebook: `notebooks/05_prioritization.ipynb`
 
 ![Top 10 open complaints](reports/figures/prioritization_top10.png)
 
+## Duplicate detection
+
+Notebook: `notebooks/06_duplicates.ipynb`
+
+**Goal:** flag pairs of complaints that probably describe the same incident.
+Pairs are suggested for human review, never merged automatically.
+
+**Approach**
+
+- Candidates: same complaint type, within 100 m, created within 24 hours.
+- Similarity score (0 to 1): distance 0.4, time gap 0.3, same descriptor 0.2,
+  same location type 0.1. The weights are my assumptions.
+- The data has no text and no street address, so matching uses only
+  structured fields.
+
+**Evaluation**
+
+I labelled 100 pairs, 25 from each score band. A pair counted as a
+duplicate if it was within 50 m and 6 hours, with the same descriptor and
+location type.
+
+| Score band  | Pairs in data | Labelled | Duplicate share |
+| ----------- | ------------- | -------- | --------------- |
+| 0 to 0.5    | 1,719         | 25       | 0.00            |
+| 0.5 to 0.7  | 4,931         | 25       | 0.00            |
+| 0.7 to 0.85 | 79,456        | 25       | 0.00            |
+| 0.85 to 1.0 | 382,477       | 25       | 0.92            |
+
+A cutoff of 0.85 gives about 0.92 precision (25 pairs, so the real value
+could be roughly 0.75 to 0.98). The labelling rule uses the same features as
+the score, so this shows agreement with the rule, not with real duplicates.
+
+**Findings**
+
+- 468,583 candidate pairs, 94% of them Noise - Residential. Many flats in
+  a building share one coordinate, so every pair inside a building matches.
+- Flagged pairs form [n_groups] incident groups containing
+  [n_complaints] complaints.
+
+**Limitations**
+
+- Labels come from a rule, not from checking the actual complaints.
+- Recall is not measured, because pairs outside the candidate rules were
+  never reviewed.
+- Same-building noise complaints cannot be separated from true repeats.
+- The sample has about 560 requests per day, so many real duplicates are
+  missing from it.
+
+![Score distribution](reports/figures/duplicates_score_hist.png)
+
 ## Remaining work
 
-- **Duplicate detection:** candidate duplicates from location, time and
-  category similarity, checked against a small manually labelled set.
 - **API and dashboard:** FastAPI backend serving the models, React frontend.
 
 ## Running the project
