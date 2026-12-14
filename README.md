@@ -9,6 +9,9 @@ leakage and honest evaluation. Every model is compared against a simple
 baseline, and the limits of each result are stated next to it.
 
 > **Status:** all modelling work, the API and the dashboard are complete.
+> **Live demo:** https://docket-311.streamlit.app
+> (the free host puts the app to sleep after inactivity, so the first load can
+> take up to a minute)
 > Remaining: deployment, an architecture diagram and a demo video.
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -109,6 +112,8 @@ task below is framed the way it is.
 - 201,085 rows are usable for resolution-time training (closed, valid duration).
 
 Raw and processed data are not committed. `src/data/download.py` rebuilds them.
+A processed copy of the sample (`deploy/clean.parquet`) and the trained model
+files are committed in `deploy/` only so that the live demo can run.
 
 ## Exploratory analysis
 
